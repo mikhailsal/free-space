@@ -20,7 +20,7 @@ pub(super) fn retired_check() -> Option<Check> {
         fail(
             "retired",
             format!("snapshots of unused backends in {base}: {list}"),
-            prune::FIX,
+            found.fix(),
         )
     } else {
         pass(

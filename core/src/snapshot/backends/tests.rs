@@ -21,6 +21,7 @@ fn lists_only_the_files_each_backend_writes() {
     let base = t.path();
     for n in [
         "snapshot.db",
+        "snapshot.stage.tmp",
         "state.json",
         ".lock",
         "snapshot.7.tmp",
@@ -46,6 +47,7 @@ fn lists_only_the_files_each_backend_writes() {
         names(&v1, base),
         [
             "snapshot.db",
+            "snapshot.stage.tmp",
             "state.json",
             ".lock",
             "crash-1700000000.log",
@@ -87,4 +89,32 @@ fn retired_skips_kept_backends_and_symlinked_directories() {
     let both = retired(base, &[]);
     let kinds: Vec<Backend> = both.iter().map(|l| l.backend).collect();
     assert_eq!(kinds, [Backend::V1, Backend::Coarse]);
+}
+
+// Value: protects=doctor's retired check ages a backend by its snapshot files;
+// fails_when=the lock file counts, so a prune that failed after taking the lock
+// makes old data look written now; why_new=no test set the lock apart; seam=none;
+// no_claim=which process rewrote the lock
+#[test]
+fn the_lock_file_is_not_a_write() {
+    let t = tempfile::tempdir().unwrap();
+    let base = t.path();
+    touch(&base.join(".lock"), 10);
+    let lone = leftover(base, Backend::V1).unwrap();
+    assert!(lone.newest_mtime > 0, "a lone lock still has a time");
+
+    touch(&base.join("snapshot.db"), 10);
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(40 * 86400);
+    let f = fs::File::options()
+        .write(true)
+        .open(base.join("snapshot.db"))
+        .unwrap();
+    f.set_modified(old).unwrap();
+    let v1 = leftover(base, Backend::V1).unwrap();
+    assert_eq!(v1.files.len(), 2);
+    assert_eq!(
+        v1.newest_mtime,
+        fs::metadata(base.join("snapshot.db")).unwrap().mtime()
+    );
+    assert!(v1.newest_mtime < lone.newest_mtime);
 }

@@ -400,7 +400,7 @@ fn walk_scan(req: &mut ScanRequest, label: &str) -> Result<ScanWalk> {
         // Reserve disk space before staging starts. Its own guards continue to
         // check both staging and final-output growth throughout the scan.
         scan_precheck(req, 0, if req.keep_previous { 4 } else { 3 })?;
-        let path = req.dir.as_path().join("snapshot.stage.tmp");
+        let path = req.dir.as_path().join(crate::snapshot::STAGE);
         let staged = StagedTree::walk(&opts, &path, &Reserve::new(req.dir.as_path()))?;
         (ScanData::Staged(staged), t.elapsed().as_secs_f64(), 0.0)
     } else {

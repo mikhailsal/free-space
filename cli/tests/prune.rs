@@ -223,13 +223,15 @@ fn symlinks_are_never_followed_when_removing() {
     );
 }
 
-// Value: protects=prune refuses while a v2 reader holds the store, deleting nothing;
-// fails_when=the reader lease is not taken, so a pinned WAL is deleted under a query;
-// why_new=only the scan writer lock is tested, the reader lease path is separate; seam=none;
-// no_claim=lease released after prune
+// Value: protects=prune refuses while a v2 reader holds the store, deleting nothing,
+// and the failed attempt does not make the old data look recent to doctor;
+// fails_when=the reader lease is not taken, so a pinned WAL is deleted under a query,
+// or the lock prune rewrote counts as a write; why_new=only the scan writer lock is
+// tested, the reader lease path is separate; seam=none; no_claim=lease released after prune
 #[test]
 fn an_open_v2_reader_keeps_the_files() {
     let e = two_backends();
+    age_v2(&e);
     let lease = fs::File::options()
         .read(true)
         .write(true)
@@ -245,6 +247,7 @@ fn an_open_v2_reader_keeps_the_files() {
     assert_eq!(v["error"]["code"], "LOCK", "{v}");
     assert!(e.snap().join("v2/generations.db").exists());
     assert!(e.snap().join("v2/.lock").exists());
+    assert_eq!(retired_check(&e)["ok"], false, "still 40 days old");
 }
 
 // Value: protects=prune removes a retired backend's emptied directory but not the base;
@@ -260,4 +263,47 @@ fn an_emptied_backend_directory_goes_too() {
     assert!(!v2.exists(), "the emptied v2/ is removed");
     assert!(e.snap().join("snapshot.db").exists());
     assert!(text(&e, &["prune"]).starts_with("Nothing to prune"));
+}
+
+// Value: protects=the command prune, doctor and status suggest keeps what the
+// `--backend` run kept; fails_when=the suggestion drops `--backend v2`, so running it
+// deletes the v2 snapshot the preview listed as in use; why_new=every other test runs
+// without an override; seam=none; no_claim=install-timer's note (it sets the config)
+#[test]
+fn a_backend_override_stays_in_the_suggested_command() {
+    let e = two_backends();
+    let coarse = e.snap().join("coarse/snapshot.db");
+    fs::create_dir_all(coarse.parent().unwrap()).unwrap();
+    fs::write(&coarse, vec![1u8; 4096]).unwrap();
+    let old = SystemTime::now() - Duration::from_secs(40 * 86400);
+    fs::File::options()
+        .write(true)
+        .open(&coarse)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    let fix = "sudo freespace --backend v2 prune --yes";
+
+    let listed = text(&e, &["--backend", "v2", "prune"]);
+    assert!(listed.contains("(in use: v1, v2)"), "{listed}");
+    assert!(listed.contains(&format!("Run `{fix}`")), "{listed}");
+    let doctor = json(&e, &["--backend", "v2", "doctor", "--json"]);
+    let check = doctor["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "retired")
+        .unwrap();
+    assert_eq!(check["fix"], fix, "{check}");
+    let status = text(&e, &["--backend", "v2", "status"]);
+    assert!(
+        status.contains("Run: freespace --backend v2 prune"),
+        "{status}"
+    );
+
+    let done = json(&e, &["--backend", "v2", "prune", "--yes", "--json"]);
+    assert_eq!(done["retired"][0]["backend"], "coarse", "{done}");
+    assert!(!coarse.exists());
+    assert!(e.snap().join("v2/generations.db").exists(), "v2 stays");
+    assert!(e.snap().join("snapshot.db").exists(), "v1 stays");
 }

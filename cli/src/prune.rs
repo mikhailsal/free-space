@@ -16,9 +16,6 @@ use crate::output;
 
 pub mod remove;
 
-/// The command that removes what `prune` lists.
-pub const FIX: &str = "sudo freespace prune --yes";
-
 #[derive(Args)]
 pub struct PruneArgs {
     /// Remove the listed files (root); without it, prune only lists them
@@ -69,6 +66,21 @@ impl Found {
             .any(|l| now - l.newest_mtime > crate::doctor::STALE_SECONDS)
     }
 
+    /// The `prune` command that keeps the same backends: a `--backend` that
+    /// selected one besides the configured one goes with it, or the suggested
+    /// command would remove that backend's snapshot.
+    pub fn command(&self) -> String {
+        match self.keep.get(1) {
+            Some(b) => format!("freespace --backend {} prune", b.name()),
+            None => "freespace prune".to_owned(),
+        }
+    }
+
+    /// The command that removes what this list shows.
+    pub fn fix(&self) -> String {
+        format!("sudo {} --yes", self.command())
+    }
+
     /// "v2, v1"
     pub fn names(&self) -> String {
         let names: Vec<&str> = self.retired.iter().map(|l| l.backend.name()).collect();
@@ -91,9 +103,10 @@ pub fn hint() -> Option<String> {
     let found = Found::load().ok()?;
     found.stale().then(|| {
         format!(
-            "Snapshots of unused backends ({}) take {}. Run: freespace prune",
+            "Snapshots of unused backends ({}) take {}. Run: {}",
             found.names(),
-            format::size(found.allocated())
+            format::size(found.allocated()),
+            found.command()
         )
     })
 }
@@ -103,10 +116,11 @@ pub fn install_note(base: &Path, backend: Backend) -> Option<String> {
     let found = Found::in_dir(base.to_path_buf(), vec![backend]);
     (!found.retired.is_empty()).then(|| {
         format!(
-            "note: snapshots of unused backends ({}) still take {} in {}; {FIX} removes them",
+            "note: snapshots of unused backends ({}) still take {} in {}; {} removes them",
             found.names(),
             format::size(found.allocated()),
-            output::escape(&base.display().to_string())
+            output::escape(&base.display().to_string()),
+            found.fix()
         )
     })
 }
@@ -121,9 +135,9 @@ pub fn run(a: &PruneArgs) -> output::Result<()> {
             .iter()
             .map(|l| remove::hold(l, "prune"))
             .collect::<Result<Vec<_>>>()
-            .map_err(with_sudo)?;
+            .map_err(|e| with_sudo(e, &found))?;
         for (l, r) in found.retired.iter().zip(&mut resp.retired) {
-            let o = remove::remove(l, "prune").map_err(with_sudo)?;
+            let o = remove::remove(l, "prune").map_err(|e| with_sudo(e, &found))?;
             removed.extend(o.removed);
             r.kept = o.failed;
             resp.freed += o.freed;
@@ -142,9 +156,9 @@ pub fn run(a: &PruneArgs) -> output::Result<()> {
 }
 
 /// Without root the fix is the same command under sudo.
-fn with_sudo(mut e: Error) -> Error {
+fn with_sudo(mut e: Error, found: &Found) -> Error {
     if e.code == ErrorCode::NotRoot {
-        e.fix = Some(FIX.into());
+        e.fix = Some(found.fix());
     }
     e
 }
@@ -193,7 +207,8 @@ fn text(found: &Found, r: &PruneResponse, removed: &[String]) -> String {
             ));
         }
         out.push_str(&format!(
-            "Run `{FIX}` to remove them and free {}.\n",
+            "Run `{}` to remove them and free {}.\n",
+            found.fix(),
             format::size(r.allocated)
         ));
         return out;

@@ -9,7 +9,7 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-use super::{CURRENT, LOCK, PREV, PREV_TMP, PROGRESS, STATE};
+use super::{CURRENT, LOCK, PREV, PREV_TMP, PROGRESS, STAGE, STATE};
 use crate::config::Backend;
 
 pub const ALL: [Backend; 3] = [Backend::V1, Backend::V2, Backend::Coarse];
@@ -29,10 +29,11 @@ pub const V2_FILES: [&str; 10] = [
 ];
 
 /// The v1 snapshot files: in `<snapshot_dir>` itself, and for coarse in `<snapshot_dir>/coarse`.
-const V1_FILES: [&str; 8] = [
+const V1_FILES: [&str; 9] = [
     CURRENT,
     PREV,
     PREV_TMP,
+    STAGE,
     STATE,
     LOCK,
     PROGRESS,
@@ -48,7 +49,9 @@ pub struct Leftover {
     pub files: Vec<PathBuf>,
     /// Bytes on disk, what removing the files frees.
     pub allocated: u64,
-    /// The newest modification time among the files: when a scan last wrote them.
+    /// The newest modification time among the files but the lock: when a scan
+    /// last wrote them. Taking the writer lock rewrites the lock file, even in a
+    /// `prune` that then fails, so it would make old data look new.
     pub newest_mtime: i64,
 }
 
@@ -106,11 +109,21 @@ pub fn leftover(base: &Path, backend: Backend) -> Option<Leftover> {
     if files.is_empty() {
         return None;
     }
-    let (mut allocated, mut newest_mtime) = (0, 0);
-    for meta in files.iter().filter_map(|f| fs::symlink_metadata(f).ok()) {
+    let (mut allocated, mut written, mut locked) = (0, 0, 0);
+    for (f, meta) in files
+        .iter()
+        .filter_map(|f| fs::symlink_metadata(f).ok().map(|m| (f, m)))
+    {
         allocated += allocated_bytes(&meta);
-        newest_mtime = newest_mtime.max(meta.mtime());
+        let t = if f.ends_with(LOCK) {
+            &mut locked
+        } else {
+            &mut written
+        };
+        *t = (*t).max(meta.mtime());
     }
+    // A lone lock file: its own time is all there is.
+    let newest_mtime = if written == 0 { locked } else { written };
     Some(Leftover {
         backend,
         dir,
