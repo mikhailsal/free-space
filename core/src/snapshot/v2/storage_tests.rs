@@ -99,7 +99,7 @@ fn immutable_paths_exist_only_in_identity_storage() {
             .prepare(&format!("SELECT {COLUMNS} FROM {view}"))
             .unwrap();
         assert_eq!(
-            statement.column_names(),
+            statement.column_names().collect::<Vec<_>>(),
             COLUMNS.split(',').collect::<Vec<_>>()
         );
     }

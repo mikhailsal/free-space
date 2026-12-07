@@ -4,6 +4,10 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Security
+
+- The bundled SQLite is 3.54 (rusqlite 0.43, libsqlite3-sys 0.40). SQLite before 3.54 could return uninitialized memory when it opened a database together with a `-wal` file whose page size differs (RUSTSEC-2026-0459, CVE-2026-119375). freespace opens the snapshot files that root writes in a directory only root can write, so the risk was low; still, every build carried the affected library. Building freespace now needs Rust 1.89 or newer.
+
 ## [0.3.1] - 2026-11-09
 
 ### Changed

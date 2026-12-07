@@ -12,7 +12,7 @@ Bug reports and pull requests are welcome. For a bug, please use the [issue temp
 
 ## Build and test
 
-You need Rust 1.88 or newer and [bun](https://bun.sh) 1.4 or newer.
+You need Rust 1.89 or newer and [bun](https://bun.sh) 1.4 or newer.
 
 Install Rust and its check components with [rustup](https://rustup.rs/), then run `rustup component add rustfmt clippy`. Install Bun using its [installation instructions](https://bun.sh/docs/installation), then install the pinned web dependencies with `cd web && bun install --frozen-lockfile`. Install ShellCheck using its [official instructions](https://www.shellcheck.net/).
 
