@@ -14,6 +14,10 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 - `sudo freespace install-timer --uninstall` removes the snapshots of every backend, not only the configured one's. A v2 or coarse install kept the v1 snapshot in place, and nothing would ever have removed it after uninstalling.
 - Uninstall removes the snapshots first. When a snapshot file cannot be removed, it stops with an error that names the file and keeps the config and the binary, so rerunning it finishes the job; it used to report success and leave the file with nothing to remove it.
 
+### Security
+
+- The bundled SQLite is 3.54 (rusqlite 0.43, libsqlite3-sys 0.40). SQLite before 3.54 could return uninitialized memory when it opened a database together with a `-wal` file whose page size differs (RUSTSEC-2026-0459, CVE-2026-119375). freespace opens the snapshot files that root writes in a directory only root can write, so the risk was low; still, every build carried the affected library. Building freespace now needs Rust 1.89 or newer.
+
 ## [0.3.1] - 2026-11-09
 
 ### Changed

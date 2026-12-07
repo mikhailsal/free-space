@@ -84,14 +84,14 @@ jobs:
           path: web/playwright-report
           retention-days: 7
 
-  # rust-version in Cargo.toml is a promise: let-chains need 1.88.
+  # rust-version in Cargo.toml is a promise: rusqlite 0.43 (SQLite 3.54) needs 1.89.
   msrv:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@1.88
+      - uses: dtolnay/rust-toolchain@1.89
       - uses: Swatinem/rust-cache@v2
       - uses: oven-sh/setup-bun@v2
         with:

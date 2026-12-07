@@ -269,7 +269,7 @@ ones into exact `[small items]` totals.
 
 ## <a id="from-source"></a>Build from source
 
-Needs Rust 1.88 or newer and [bun](https://bun.sh) 1.4 or newer (the build bundles the web page into the binary).
+Needs Rust 1.89 or newer and [bun](https://bun.sh) 1.4 or newer (the build bundles the web page into the binary).
 
 <!-- no-run -->
 ```sh
