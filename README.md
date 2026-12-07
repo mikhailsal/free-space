@@ -165,7 +165,7 @@ On failure, `--json` still prints JSON on stdout: `{"error": {"code", "exit", "m
 freespace doctor
 ```
 
-checks the config, the timer and its unit, the installed binary and `PATH`, read access to the snapshot, its age, the last scan error, free space for the next scan and the skill, and prints the command that fixes each failing check (`freespace doctor --json` for scripts).
+checks the config, the timer and its unit, the installed binary and `PATH`, read access to the snapshot, its age, the last scan error, free space for the next scan, snapshots that a backend no longer in use left behind, and the skill, and prints the command that fixes each failing check (`freespace doctor --json` for scripts).
 
 Every error names a code. The `docs` link in an error points here:
 
@@ -198,11 +198,19 @@ Roll back to any release, back to the first public one:
 curl -fsSL https://raw.githubusercontent.com/mikhailsal/free-space/master/install.sh | sh -s -- --version 0.1.0
 ```
 
-Uninstall removes the timer and unit, `/etc/freespace`, the snapshots, the completions, the skill and the binary (the `freespace` group stays):
+Uninstall removes the snapshots of every backend first, then the timer and unit, `/etc/freespace`, the completions, the skill and the binary (the `freespace` group stays). When a snapshot file cannot be removed (a read-only mount, say), it stops with an error that names the file and leaves the config and the binary, so the same command can finish later:
 
 <!-- no-run -->
 ```sh
 sudo freespace install-timer --uninstall
+```
+
+Switching the [snapshot backend](#opt-in-snapshot-backends) leaves the old backend's snapshot where it was, and no scan reads or rewrites it again. `freespace prune` lists the files of every backend other than the configured one, with their size and age, and removes nothing; `sudo freespace prune --yes` removes them. Files freespace did not write stay. `freespace doctor` fails its `retired` check, and `freespace status` says so, once no scan has written such files for 26 hours:
+
+<!-- no-run -->
+```sh
+freespace prune
+sudo freespace prune --yes
 ```
 
 ## Configuration

@@ -48,7 +48,7 @@ The user decides. Never delete anything without their explicit yes to the exact 
 
 1. Show a table: path, `allocated` (human units), last modified, and why it is safe to delete (cache that rebuilds, old download, build output, duplicate).
 2. The snapshot can be up to a day old. Check each path still exists and still has that size: `stat -c '%s %y' <path>` or `du -sh <path>`.
-3. Prefer the native cleaner when one exists: `docker system prune`, `pip cache purge`, `uv cache clean`, `npm cache clean --force`, `cargo clean` (in a project), `journalctl --vacuum-size=500M`, `apt-get clean`, emptying the trash.
+3. Prefer the native cleaner when one exists: `docker system prune`, `pip cache purge`, `uv cache clean`, `npm cache clean --force`, `cargo clean` (in a project), `journalctl --vacuum-size=500M`, `apt-get clean`, emptying the trash. For freespace's own snapshots of backends no longer in use, `freespace prune --json` lists them (`retired`, `allocated`); the human removes them with `sudo freespace prune --yes`.
 4. Warn about system paths (`/usr`, `/var/lib`, `/etc`, `/boot`, `/snap`): deleting there can break the system.
 5. Only after the user says yes to the list: delete exactly those paths (`rm -rf -- <path>`; `sudo` only for paths the user cannot write and only if they agree).
 6. After deleting, run `df -h <mount>` and report what was freed. If `df` did not move, files may still be open: `sudo lsof +L1` lists deleted-but-open files.

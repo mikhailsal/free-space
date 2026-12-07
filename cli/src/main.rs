@@ -6,6 +6,7 @@ mod doctor;
 mod install;
 mod maintain;
 mod output;
+mod prune;
 mod query;
 mod refresh;
 mod scan;
@@ -42,6 +43,7 @@ Maintain:
   status          Snapshot age, free space, last error, running scan
   doctor          Check the timer, binary, access and space; print fixes
   maintain        Reclaim retired v2 records and optionally checkpoint the WAL
+  prune           List or remove snapshots of backends not in use
   scan            Scan and publish a new snapshot (root)
   refresh         Rescan one folder into the current snapshot (root)
 
@@ -125,6 +127,11 @@ Examples:
   freespace --backend v2 maintain --checkpoint --max-records 1000000"
     )]
     Maintain(maintain::MaintainArgs),
+    /// List or remove snapshots of backends not in use
+    #[command(
+        after_help = "Examples:\n  freespace prune\n  sudo freespace prune --yes\n  freespace prune --json"
+    )]
+    Prune(prune::PruneArgs),
     /// Nightly scan, read access for you, first scan now (root)
     #[command(
         name = "install-timer",
@@ -195,6 +202,7 @@ fn main() -> ExitCode {
             (refresh::run(a), json)
         }
         Some(Command::Maintain(a)) => (maintain::run(&a), a.json),
+        Some(Command::Prune(a)) => (prune::run(&a), a.json),
         Some(Command::InstallTimer(a)) => {
             let json = a.json;
             (install::run(a), json)

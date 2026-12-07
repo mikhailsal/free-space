@@ -271,7 +271,7 @@ fn details(s: &Summary) -> String {
     for (k, v) in rows {
         out.push_str(&format!("{k:<w$}  {}\n", output::escape(&v)));
     }
-    if let Some(h) = doctor_hint(r) {
+    for h in doctor_hint(r).into_iter().chain(crate::prune::hint()) {
         out.push_str(&h);
         out.push('\n');
     }

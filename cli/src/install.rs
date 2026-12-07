@@ -119,6 +119,9 @@ pub fn run(a: InstallArgs) -> output::Result<()> {
     };
 
     let next_run = install_units(&c, &cfg_path)?;
+    if let Some(note) = crate::prune::install_note(&c.snapshot_dir, c.backend) {
+        eprintln!("{note}");
+    }
 
     let (scan_started, scan_reason) = if a.no_start {
         (false, None)

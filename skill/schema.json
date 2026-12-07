@@ -233,7 +233,7 @@
           ]
         },
         "id": {
-          "description": "Stable id: `config`, `snapshot`, `timer`, `binary`, `path`, `access`, `space`, `skill`, …",
+          "description": "Stable id: `config`, `snapshot`, `timer`, `binary`, `path`, `access`, `space`, `retired`, `skill`, …",
           "type": "string"
         },
         "ok": {
@@ -1082,6 +1082,53 @@
       ],
       "type": "object"
     },
+    "PruneResponse": {
+      "description": "`prune --json`: snapshot data of backends that are not in use. Without\n`--yes` it lists the data and removes nothing.",
+      "properties": {
+        "allocated": {
+          "description": "Bytes on disk of every listed file.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dry_run": {
+          "description": "true: nothing was removed; `sudo freespace prune --yes` removes the listed files.",
+          "type": "boolean"
+        },
+        "freed": {
+          "description": "Bytes on disk freed by removing; 0 for a dry run.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keep": {
+          "description": "Backends whose data stays: the configured one, and the one `--backend` selects.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "retired": {
+          "items": {
+            "$ref": "#/$defs/RetiredBackend"
+          },
+          "type": "array"
+        },
+        "snapshot_dir": {
+          "description": "The configured snapshot directory.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "snapshot_dir",
+        "keep",
+        "dry_run",
+        "retired",
+        "allocated",
+        "freed"
+      ],
+      "type": "object"
+    },
     "Recovery": {
       "properties": {
         "action": {
@@ -1151,6 +1198,51 @@
         "path",
         "scanned_at",
         "generation"
+      ],
+      "type": "object"
+    },
+    "RetiredBackend": {
+      "description": "One unused backend's files in its directory.",
+      "properties": {
+        "allocated": {
+          "description": "Bytes on disk of its files.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "backend": {
+          "description": "`v1`, `v2` or `coarse`.",
+          "type": "string"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kept": {
+          "description": "Left in place by `--yes`: a file that could not be removed, or its\ndirectory when that holds files freespace did not write.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "newest_mtime": {
+          "description": "When a scan last wrote its files (Unix seconds).",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "backend",
+        "dir",
+        "files",
+        "allocated",
+        "newest_mtime",
+        "kept"
       ],
       "type": "object"
     },
@@ -1600,6 +1692,9 @@
       "$ref": "#/$defs/DoctorResponse"
     },
     {
+      "$ref": "#/$defs/PruneResponse"
+    },
+    {
       "$ref": "#/$defs/ErrorBody"
     }
   ],
@@ -1618,6 +1713,9 @@
     },
     "ls": {
       "$ref": "#/$defs/LsResponse"
+    },
+    "prune": {
+      "$ref": "#/$defs/PruneResponse"
     },
     "status": {
       "$ref": "#/$defs/StatusResponse"

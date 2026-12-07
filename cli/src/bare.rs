@@ -2,6 +2,7 @@
 //! Piped, the next commands carry `--json` (D15); `--json` prints `status --json`.
 
 use freespace_core::queries::params::hex_encode;
+use freespace_core::queries::types::StatusResponse;
 use freespace_core::{ErrorCode, INSTALL_CMD};
 
 use crate::output;
@@ -44,7 +45,23 @@ pub fn run(json: bool) -> output::Result<()> {
     } else {
         shell_word(path)
     };
-    let lines = if r.generation.is_none() {
+    let lines = next_commands(r, &at, j);
+    let hint: String = status::doctor_hint(r)
+        .into_iter()
+        .chain(crate::prune::hint())
+        .map(|h| format!("{h}\n"))
+        .collect();
+    output::print(&format!(
+        "{}\n{hint}Next:\n{}",
+        status::sentence(&s),
+        next(&lines)
+    ))?;
+    Ok(())
+}
+
+/// The three commands bare `freespace` suggests next, for the snapshot's root `at`.
+fn next_commands(r: &StatusResponse, at: &str, j: &str) -> Vec<(String, &'static str)> {
+    if r.generation.is_none() {
         vec![
             (
                 format!("freespace status{j}"),
@@ -79,16 +96,7 @@ pub fn run(json: bool) -> output::Result<()> {
             ),
             third,
         ]
-    };
-    let hint = status::doctor_hint(r)
-        .map(|h| format!("{h}\n"))
-        .unwrap_or_default();
-    output::print(&format!(
-        "{}\n{hint}Next:\n{}",
-        status::sentence(&s),
-        next(&lines)
-    ))?;
-    Ok(())
+    }
 }
 
 /// Quote a path for copy-paste into a shell when it needs it.

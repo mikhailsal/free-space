@@ -1,6 +1,7 @@
 //! Snapshot directory: files, modes, lock, state, progress, writer, publish
 //! protocol and the read-only reader.
 
+pub mod backends;
 pub mod fsutil;
 pub mod lock;
 pub mod progress;
@@ -19,6 +20,8 @@ pub const PREV_TMP: &str = "snapshot.prev.tmp";
 pub const LOCK: &str = ".lock";
 pub const STATE: &str = "state.json";
 pub const PROGRESS: &str = "progress.json";
+/// A low-memory scan's staging database; an interrupted scan leaves it behind.
+pub const STAGE: &str = "snapshot.stage.tmp";
 
 /// Minimum free space kept on the snapshot filesystem (precheck and reserve).
 pub const RESERVE_BYTES: u64 = 512 * 1024 * 1024;

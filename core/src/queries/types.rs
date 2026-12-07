@@ -286,7 +286,7 @@ pub struct StatusResponse {
 /// One `doctor` check; `fix` is set when it failed.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct DoctorCheck {
-    /// Stable id: `config`, `snapshot`, `timer`, `binary`, `path`, `access`, `space`, `skill`, …
+    /// Stable id: `config`, `snapshot`, `timer`, `binary`, `path`, `access`, `space`, `retired`, `skill`, …
     pub id: String,
     pub ok: bool,
     pub detail: String,
@@ -301,6 +301,39 @@ pub struct DoctorResponse {
     pub checks: Vec<DoctorCheck>,
 }
 
+/// `prune --json`: snapshot data of backends that are not in use. Without
+/// `--yes` it lists the data and removes nothing.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct PruneResponse {
+    /// The configured snapshot directory.
+    pub snapshot_dir: String,
+    /// Backends whose data stays: the configured one, and the one `--backend` selects.
+    pub keep: Vec<String>,
+    /// true: nothing was removed; `sudo freespace prune --yes` removes the listed files.
+    pub dry_run: bool,
+    pub retired: Vec<RetiredBackend>,
+    /// Bytes on disk of every listed file.
+    pub allocated: u64,
+    /// Bytes on disk freed by removing; 0 for a dry run.
+    pub freed: u64,
+}
+
+/// One unused backend's files in its directory.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct RetiredBackend {
+    /// `v1`, `v2` or `coarse`.
+    pub backend: String,
+    pub dir: String,
+    pub files: Vec<String>,
+    /// Bytes on disk of its files.
+    pub allocated: u64,
+    /// When a scan last wrote its files (Unix seconds).
+    pub newest_mtime: i64,
+    /// Left in place by `--yes`: a file that could not be removed, or its
+    /// directory when that holds files freespace did not write.
+    pub kept: Vec<String>,
+}
+
 /// Every answer type, for `freespace schema --json`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
@@ -311,6 +344,7 @@ pub enum AnyResponse {
     Find(Box<FindResponse>),
     Diff(Box<DiffResponse>),
     Doctor(Box<DoctorResponse>),
+    Prune(Box<PruneResponse>),
     Error(Box<crate::error::ErrorBody>),
 }
 
@@ -325,6 +359,7 @@ pub fn schema_document() -> serde_json::Value {
         "find": {"$ref": "#/$defs/FindResponse"},
         "diff": {"$ref": "#/$defs/DiffResponse"},
         "doctor": {"$ref": "#/$defs/DoctorResponse"},
+        "prune": {"$ref": "#/$defs/PruneResponse"},
         "error": {"$ref": "#/$defs/ErrorBody"}
     });
     if let Some(o) = v.as_object_mut() {

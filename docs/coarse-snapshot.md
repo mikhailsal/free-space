@@ -22,8 +22,9 @@ sudo freespace --backend coarse refresh /home/example/Downloads
 
 `install-timer` writes `backend = "coarse"` and `coarse_ppm` to
 `/etc/freespace/config.toml`; after that every command, `gui` and `serve` included, uses the
-coarse snapshot. `--backend v1` shows the other one. The folding threshold is a share
-of the size of the filesystem, in parts per million:
+coarse snapshot. `--backend v1` shows the other one. It stays on disk until you remove it:
+`freespace prune` lists it and `sudo freespace prune --yes` removes it. The folding
+threshold is a share of the size of the filesystem, in parts per million:
 
 <!-- no-run -->
 ```sh

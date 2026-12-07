@@ -43,7 +43,10 @@ keep_previous = true
 For a temporary selection, pass `--backend v2` to each command. The override
 also applies to `gui`, `serve`, `doctor`, and `install-timer`. To compare existing
 v1 data, use `freespace --backend v1 status` or another query command. Changing
-backend does not import or refresh the other backend's data.
+backend does not import or refresh the other backend's data, nor remove it:
+`freespace prune` lists the snapshots of backends not in use and
+`sudo freespace prune --yes` removes them. `doctor` fails its `retired` check once
+no scan has written them for 26 hours.
 
 An unreadable directory is recorded as incomplete. Scan and refresh JSON retain
 the complete denied-path list; ordinary query/status headers show at most 100.
@@ -79,7 +82,8 @@ directory or edit its revision number.
 For rollback, restore the retained binary and prior configuration, then run
 that binary's `install-timer --no-start` to regenerate units for the old state
 directory. Its queries can use the retained old store. Keep both directories
-until you have chosen which installation to retain. `--backend v1` selects v1
+until you have chosen which installation to retain (`doctor` reports the unused
+one under `retired` meanwhile; do not run `prune` until then). `--backend v1` selects v1
 snapshots in the configured directory; it does not select an earlier v2 format.
 
 ## Revision-5 storage tradeoffs

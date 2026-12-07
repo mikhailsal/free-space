@@ -140,7 +140,39 @@ fn acquire_with_timeout_and_path_arg(
     timeout: Duration,
 ) -> Result<LockGuard> {
     let p = dir.lock();
-    let mut file = OpenOptions::new()
+    let mut file = open_lock(dir, op, path_args)?;
+    let deadline = Instant::now() + timeout;
+    loop {
+        if try_flock(&file, libc::LOCK_EX) {
+            if still_at(&file, &p) {
+                break;
+            }
+            // `prune` or uninstall removed the file while we waited for it: a
+            // lock on it guards nothing, so lock the file at the path instead.
+            file = open_lock(dir, op, path_args)?;
+        } else if Instant::now() >= deadline {
+            return Err(busy(&mut file));
+        } else {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    let payload = LockPayload {
+        op: op.to_string(),
+        path: path.to_string(),
+        started_at: now_secs(),
+        pid: std::process::id(),
+    };
+    let bytes = serde_json::to_vec(&payload).unwrap_or_default();
+    file.set_len(0)
+        .and_then(|_| file.seek(SeekFrom::Start(0)))
+        .and_then(|_| file.write_all(&bytes))
+        .map_err(|e| Error::io(format!("write {}", p.display()), e))?;
+    Ok(LockGuard { file })
+}
+
+fn open_lock(dir: &SnapshotDir, op: &str, path_args: Option<&str>) -> Result<File> {
+    let p = dir.lock();
+    let file = OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
@@ -156,42 +188,35 @@ fn acquire_with_timeout_and_path_arg(
             _ => open_error_with_path_arg(op, path_args, &p, e),
         })?;
     fsutil::secure_file(&file).map_err(|e| Error::io(format!("chmod {}", p.display()), e))?;
-    let deadline = Instant::now() + timeout;
-    loop {
-        if try_flock(&file, libc::LOCK_EX) {
-            break;
-        }
-        if Instant::now() >= deadline {
-            let holder = read_payload(&mut file).map(Scanning::from_payload);
-            let msg = match &holder {
-                Some(h) => format!(
-                    "another {} is running: pid {} on {} since {}",
-                    h.op,
-                    h.pid,
-                    h.path,
-                    crate::format::local_hm(h.started_at)
-                ),
-                None => "another scan is running".to_string(),
-            };
-            let mut e = Error::new(ErrorCode::Lock, msg)
-                .with_fix("wait for it to finish: freespace status shows progress");
-            e.scanning = holder;
-            return Err(e);
-        }
-        std::thread::sleep(Duration::from_millis(50));
+    Ok(file)
+}
+
+/// Whether `file` is still the file at `p`, followed as `open` follows it.
+fn still_at(file: &File, p: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (file.metadata(), std::fs::metadata(p)) {
+        (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+        _ => false,
     }
-    let payload = LockPayload {
-        op: op.to_string(),
-        path: path.to_string(),
-        started_at: now_secs(),
-        pid: std::process::id(),
+}
+
+/// `LOCK`, naming the holder when its payload is readable.
+fn busy(file: &mut File) -> Error {
+    let holder = read_payload(file).map(Scanning::from_payload);
+    let msg = match &holder {
+        Some(h) => format!(
+            "another {} is running: pid {} on {} since {}",
+            h.op,
+            h.pid,
+            h.path,
+            crate::format::local_hm(h.started_at)
+        ),
+        None => "another scan is running".to_string(),
     };
-    let bytes = serde_json::to_vec(&payload).unwrap_or_default();
-    file.set_len(0)
-        .and_then(|_| file.seek(SeekFrom::Start(0)))
-        .and_then(|_| file.write_all(&bytes))
-        .map_err(|e| Error::io(format!("write {}", p.display()), e))?;
-    Ok(LockGuard { file })
+    let mut e = Error::new(ErrorCode::Lock, msg)
+        .with_fix("wait for it to finish: freespace status shows progress");
+    e.scanning = holder;
+    e
 }
 
 /// `Some` when a scan or refresh holds the lock. Never blocks.
@@ -258,6 +283,30 @@ mod tests {
         }
         stop.store(true, std::sync::atomic::Ordering::Relaxed);
         h.join().unwrap();
+    }
+
+    /// `prune` and uninstall remove `.lock` while they hold it. A scan that
+    /// opened the file before that must not end up holding the removed file
+    /// while the next scan locks a new one.
+    #[test]
+    fn a_waiter_on_a_removed_lock_file_takes_the_file_at_the_path() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = SnapshotDir::new(d.path());
+        let first = acquire(&dir, "prune", "").unwrap();
+        let dir2 = dir.clone();
+        let waiter = std::thread::spawn(move || {
+            acquire_with_timeout(&dir2, "scan", "/w", Duration::from_secs(10))
+        });
+        // The waiter opens the file at once and then retries flock on it.
+        std::thread::sleep(Duration::from_millis(300));
+        std::fs::remove_file(dir.lock()).unwrap();
+        drop(first);
+        let held = waiter.join().unwrap().unwrap();
+        let e =
+            acquire_with_timeout(&dir, "refresh", "/x", Duration::from_millis(100)).unwrap_err();
+        assert_eq!(e.code, ErrorCode::Lock);
+        assert_eq!(e.scanning.as_ref().map(|s| s.path.as_str()), Some("/w"));
+        drop(held);
     }
 
     #[test]

@@ -4,6 +4,16 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- `freespace prune` lists the snapshots of backends other than the configured one. Switching from v1 to coarse or v2, or back, left the old snapshot on disk, and nothing read, rewrote or removed it (9.8 GiB on the author's machine). It removes nothing; `sudo freespace prune --yes` removes the files freespace wrote there while holding each backend's lock, so a running scan or an open v2 query keeps its files. Files freespace did not write, symlink targets and a symlinked backend directory stay. `--json` answers with `PruneResponse` (`freespace schema`).
+- `freespace doctor` has a `retired` check. It fails, with `sudo freespace prune --yes` as the fix, once such a snapshot has not been written for 26 hours; one a recent `--backend` run wrote passes. `freespace status` and bare `freespace` print a line pointing to `freespace prune` in the same case, and `install-timer` prints a note when the backend it configures leaves another one's snapshot behind.
+
+### Changed
+
+- `sudo freespace install-timer --uninstall` removes the snapshots of every backend, not only the configured one's. A v2 or coarse install kept the v1 snapshot in place, and nothing would ever have removed it after uninstalling.
+- Uninstall removes the snapshots first. When a snapshot file cannot be removed, it stops with an error that names the file and keeps the config and the binary, so rerunning it finishes the job; it used to report success and leave the file with nothing to remove it.
+
 ### Security
 
 - The bundled SQLite is 3.54 (rusqlite 0.43, libsqlite3-sys 0.40). SQLite before 3.54 could return uninitialized memory when it opened a database together with a `-wal` file whose page size differs (RUSTSEC-2026-0459, CVE-2026-119375). freespace opens the snapshot files that root writes in a directory only root can write, so the risk was low; still, every build carried the affected library. Building freespace now needs Rust 1.89 or newer.
