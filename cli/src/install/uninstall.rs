@@ -87,10 +87,12 @@ fn print_report(removed: &[String], kept: &[String], json: bool) -> output::Resu
         out.push_str(&format!("  removed  {}\n", output::escape(r)));
     }
     for k in kept {
-        out.push_str(&format!(
-            "  kept     {} (not empty: holds files freespace did not write)\n",
-            output::escape(k)
-        ));
+        let why = if k.ends_with('/') {
+            "not empty: holds files freespace did not write"
+        } else {
+            "could not remove it"
+        };
+        out.push_str(&format!("  kept     {} ({why})\n", output::escape(k)));
     }
     out.push_str(&format!(
         "The group {} stays (harmless): sudo groupdel {} removes it.\n",
@@ -116,7 +118,9 @@ fn remove_snapshots(
     kept: &mut Vec<String>,
 ) -> Result<()> {
     for l in data {
-        removed.extend(remove::remove(l, "uninstall")?.removed);
+        let o = remove::remove(l, "uninstall")?;
+        removed.extend(o.removed);
+        kept.extend(o.failed);
     }
     for b in backends::ALL.into_iter().filter(|b| b.subdir().is_some()) {
         let dir = backends::dir(base, b);
