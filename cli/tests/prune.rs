@@ -186,3 +186,78 @@ fn a_running_scan_of_that_backend_keeps_its_files() {
     assert_eq!(v["error"]["code"], "LOCK", "{v}");
     assert!(e.snap().join("v2/generations.db").exists());
 }
+
+// Value: protects=prune deletes only freespace's own files, never a symlink target;
+// fails_when=remove follows a symlinked backend dir or file into its target;
+// why_new=core tests only cover listing; no CLI test removes next to symlinks; seam=none;
+// no_claim=uninstall's own symlink handling (namespace fixture)
+#[test]
+fn symlinks_are_never_followed_when_removing() {
+    use std::os::unix::fs::symlink;
+    let e = two_backends();
+    let outside = tempfile::tempdir().unwrap();
+    fs::write(outside.path().join("generations.db"), "target").unwrap();
+    fs::write(outside.path().join("precious"), "target").unwrap();
+    // a v2 file that is a symlink: the link goes, its target stays
+    let v2 = e.snap().join("v2");
+    fs::remove_file(v2.join("progress.json")).ok();
+    symlink(outside.path().join("precious"), v2.join("progress.json")).unwrap();
+    let done = json(&e, &["prune", "--yes", "--json"]);
+    assert_eq!(done["dry_run"], false);
+    assert!(fs::symlink_metadata(v2.join("progress.json")).is_err());
+    assert_eq!(
+        fs::read(outside.path().join("precious")).unwrap(),
+        b"target"
+    );
+
+    // a symlinked backend directory is skipped altogether
+    let e = two_backends();
+    let v2 = e.snap().join("v2");
+    fs::remove_dir_all(&v2).unwrap();
+    symlink(outside.path(), &v2).unwrap();
+    let v = json(&e, &["prune", "--yes", "--json"]);
+    assert_eq!(v["retired"], serde_json::json!([]), "{v}");
+    assert_eq!(
+        fs::read(outside.path().join("generations.db")).unwrap(),
+        b"target"
+    );
+}
+
+// Value: protects=prune refuses while a v2 reader holds the store, deleting nothing;
+// fails_when=the reader lease is not taken, so a pinned WAL is deleted under a query;
+// why_new=only the scan writer lock is tested, the reader lease path is separate; seam=none;
+// no_claim=lease released after prune
+#[test]
+fn an_open_v2_reader_keeps_the_files() {
+    let e = two_backends();
+    let lease = fs::File::options()
+        .read(true)
+        .write(true)
+        .open(e.snap().join("v2/generations.db.readers"))
+        .unwrap();
+    assert_eq!(
+        unsafe { libc::flock(lease.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) },
+        0
+    );
+    let o = e.run(&["prune", "--yes", "--json"]);
+    assert!(!o.status.success());
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["error"]["code"], "LOCK", "{v}");
+    assert!(e.snap().join("v2/generations.db").exists());
+    assert!(e.snap().join("v2/.lock").exists());
+}
+
+// Value: protects=prune removes a retired backend's emptied directory but not the base;
+// fails_when=remove_empty_dir is dropped (dir lingers) or removes the in-use backend's dir;
+// why_new=the main test keeps v2/ because of a foreign file; empty case untested; seam=none;
+// no_claim=coarse backend naming
+#[test]
+fn an_emptied_backend_directory_goes_too() {
+    let e = two_backends();
+    let v2 = e.snap().join("v2");
+    let done = json(&e, &["prune", "--yes", "--json"]);
+    assert!(done["retired"][0]["kept"].as_array().unwrap().is_empty());
+    assert!(!v2.exists(), "the emptied v2/ is removed");
+    assert!(e.snap().join("snapshot.db").exists());
+    assert!(text(&e, &["prune"]).starts_with("Nothing to prune"));
+}
