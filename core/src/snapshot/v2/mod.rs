@@ -206,7 +206,7 @@ impl Store {
     /// Diagnostic observer for locality experiments. Counts SQLite VM instructions;
     /// enabling it adds per-instruction overhead, so measure latency separately.
     pub fn observe_vm_steps(
-        &self,
+        &mut self,
         counter: Option<std::sync::Arc<std::sync::atomic::AtomicU64>>,
     ) -> Result<()> {
         if let Some(counter) = counter {

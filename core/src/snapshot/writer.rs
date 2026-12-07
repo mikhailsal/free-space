@@ -124,8 +124,8 @@ fn write_inner(
     meta: &WriteMeta,
     reserve: &Reserve,
 ) -> Result<WriteStats> {
-    let conn = open_snapshot(path)?;
-    let reserve_hit = install_reserve_guard(&conn, path, reserve)?;
+    let mut conn = open_snapshot(path)?;
+    let reserve_hit = install_reserve_guard(&mut conn, path, reserve)?;
     let map_err = |e: rusqlite::Error| -> Error {
         let have = reserve_hit.load(std::sync::atomic::Ordering::Relaxed);
         if have > 0 {
@@ -197,7 +197,7 @@ fn open_snapshot(path: &Path) -> Result<Connection> {
 }
 
 fn install_reserve_guard(
-    conn: &Connection,
+    conn: &mut Connection,
     path: &Path,
     reserve: &Reserve,
 ) -> Result<std::sync::Arc<std::sync::atomic::AtomicU64>> {
