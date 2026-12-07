@@ -4,6 +4,8 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-07
+
 ### Added
 
 - `freespace prune` lists the snapshots of backends other than the configured one. Switching from v1 to coarse or v2, or back, left the old snapshot on disk, and nothing read, rewrote or removed it (9.8 GiB on the author's machine). It removes nothing; `sudo freespace prune --yes` removes the files freespace wrote there while holding each backend's lock, so a running scan or an open v2 query keeps its files. Files freespace did not write, symlink targets and a symlinked backend directory stay. `--json` answers with `PruneResponse` (`freespace schema`).
@@ -82,7 +84,8 @@ First public release.
 - Error contract: every error has a stable code, exit number, `fix`, `recovery` hint and a `docs` link into the README.
 - `install.sh`: one-line install, upgrade and rollback (`--version X`) from GitHub Releases with sha256 checks; static musl builds for x86_64 and aarch64.
 
-[Unreleased]: https://github.com/mikhailsal/free-space/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/mikhailsal/free-space/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/mikhailsal/free-space/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/mikhailsal/free-space/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/mikhailsal/free-space/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mikhailsal/free-space/compare/v0.1.1...v0.2.0
