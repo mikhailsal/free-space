@@ -212,7 +212,7 @@ impl Fixture {
             .map(String::as_str);
         let answer = match sub {
             None => Some("status"),
-            Some(c @ ("status" | "ls" | "top" | "find" | "diff" | "doctor")) => Some(c),
+            Some(c @ ("status" | "ls" | "top" | "find" | "diff" | "doctor" | "prune")) => Some(c),
             Some(_) => None,
         };
         // doctor exits 1 when a check fails, which it does off a real install

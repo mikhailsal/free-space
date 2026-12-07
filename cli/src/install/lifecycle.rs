@@ -4,26 +4,15 @@ use freespace_core::{
     Error, Result,
     config::{Backend, Config},
     platform::UserInfo,
-    snapshot::{SnapshotDir, fsutil},
+    snapshot::{SnapshotDir, backends, fsutil},
 };
 use std::path::{Path, PathBuf};
 
 pub(super) fn v2_files(dir: &SnapshotDir) -> Vec<PathBuf> {
-    [
-        "generations.db",
-        "generations.db-wal",
-        "generations.db-shm",
-        "generations.db-journal",
-        "generations.db.readers",
-        "state.json",
-        "state.json.tmp",
-        "progress.json",
-        "progress.json.tmp",
-        ".lock",
-    ]
-    .into_iter()
-    .map(|name| dir.path.join(name))
-    .collect()
+    backends::V2_FILES
+        .into_iter()
+        .map(|name| dir.path.join(name))
+        .collect()
 }
 
 pub(super) fn prepare_backend_dirs(config: &Config) -> Result<SnapshotDir> {
@@ -129,27 +118,4 @@ pub(super) fn grant_backend_access(
         return super::grant_group_access(user);
     }
     super::grant_access(dir.as_path(), user)
-}
-
-/// Hold the existing reader lease exclusively through deletion. Removing a WAL
-/// with an in-flight reader would break its pinned generation transaction.
-pub(super) fn reader_lease_for_cleanup(dir: &SnapshotDir) -> Result<Option<std::fs::File>> {
-    use std::os::fd::AsRawFd;
-    let path = dir.path.join("generations.db.readers");
-    let file = match std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(&path)
-    {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(Error::io("open v2 reader lease", error)),
-    };
-    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        return Err(Error::new(
-            freespace_core::ErrorCode::Lock,
-            "v2 readers are active; close queries before uninstalling",
-        ));
-    }
-    Ok(Some(file))
 }

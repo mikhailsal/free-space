@@ -4,6 +4,15 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- `freespace prune` lists the snapshots of backends other than the configured one: switching from v1 to coarse or v2, or back, left the old snapshot on disk, and nothing read, rewrote or removed it (9.8 GiB on the author's machine). It removes nothing; `sudo freespace prune --yes` removes the files freespace wrote there while holding each backend's lock, so a running scan or an open v2 query keeps its files. Files freespace did not write, symlink targets and a symlinked backend directory stay. `--json` answers with `PruneResponse` (`freespace schema`).
+- `freespace doctor` has a `retired` check. It fails, with `sudo freespace prune --yes` as the fix, once such a snapshot has not been written for 26 hours; one a recent `--backend` run wrote passes. `freespace status` and bare `freespace` print a line pointing to `freespace prune` in the same case, and `install-timer` prints a note when the backend it configures leaves another one's snapshot behind.
+
+### Changed
+
+- `sudo freespace install-timer --uninstall` removes the snapshots of every backend, not only the configured one's. A v2 or coarse install kept the v1 snapshot in place, and nothing would ever have removed it after uninstalling.
+
 ## [0.3.1] - 2026-11-09
 
 ### Changed

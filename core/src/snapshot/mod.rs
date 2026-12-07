@@ -1,6 +1,7 @@
 //! Snapshot directory: files, modes, lock, state, progress, writer, publish
 //! protocol and the read-only reader.
 
+pub mod backends;
 pub mod fsutil;
 pub mod lock;
 pub mod progress;

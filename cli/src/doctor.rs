@@ -18,6 +18,7 @@ use crate::install::check_root_only;
 use crate::output;
 use crate::skill;
 
+mod retired;
 mod snapshot;
 use snapshot::{snapshot_checks, v2_snapshot_checks};
 
@@ -98,6 +99,7 @@ pub fn run(a: &DoctorArgs) -> output::Result<bool> {
         let found = snapshot_checks(&dir, cfg.keep_previous, &roots, cfg.backend);
         checks.extend(found);
     }
+    checks.extend(retired::retired_check());
     checks.push(skill_version());
 
     let ok = checks.iter().all(|c| c.ok);

@@ -3,12 +3,15 @@
 use std::fs;
 use std::path::Path;
 
+use freespace_core::Result;
 use freespace_core::config::{self, Config};
 use freespace_core::platform;
-use freespace_core::snapshot::{SnapshotDir, fsutil, lock};
+use freespace_core::snapshot::backends::{self, Leftover};
+use freespace_core::snapshot::fsutil;
 use freespace_core::systemd::{self, BIN_TARGET, SERVICE, TIMER};
 
 use super::{COMPLETIONS, InstallArgs, systemctl};
+use crate::prune::remove::{self, remove_empty_dir};
 use crate::{output, skill};
 
 /// The DX manifest (OV-8), in order. Only files freespace writes are removed;
@@ -27,21 +30,16 @@ pub(super) fn uninstall(a: &InstallArgs) -> output::Result<()> {
 
     let _ = systemctl(&["disable", "--now", TIMER]);
     let _ = systemctl(&["stop", SERVICE]);
-    // A manual writer is independent of systemd. Refuse cleanup while it runs.
-    let v2_dir = SnapshotDir::new(c.snapshot_dir.join("v2"));
-    let _writer = if c.backend == config::Backend::V2
-        && v2_dir.as_path().is_dir()
-        && !v2_dir.path.is_symlink()
-    {
-        Some(lock::acquire_with_path_arg(&v2_dir, "uninstall", "", None)?)
-    } else {
-        None
-    };
-    let _readers = if c.backend == config::Backend::V2 && !v2_dir.path.is_symlink() {
-        super::lifecycle::reader_lease_for_cleanup(&v2_dir)?
-    } else {
-        None
-    };
+    // A manual writer or reader is independent of systemd. Refuse cleanup while
+    // one runs, before anything is removed.
+    let data: Vec<Leftover> = backends::ALL
+        .into_iter()
+        .filter_map(|b| backends::leftover(&c.snapshot_dir, b))
+        .collect();
+    let _holds = data
+        .iter()
+        .map(|l| remove::hold(l, "uninstall"))
+        .collect::<Result<Vec<_>>>()?;
     let unit_dir = systemd::unit_dir();
     for u in [TIMER, SERVICE] {
         remove_file(&unit_dir.join(u), &mut removed);
@@ -56,7 +54,7 @@ pub(super) fn uninstall(a: &InstallArgs) -> output::Result<()> {
         remove_empty_dir(parent, &mut removed, &mut kept);
     }
 
-    remove_snapshots(&c, &mut removed, &mut kept);
+    remove_snapshots(&c.snapshot_dir, &data, &mut removed, &mut kept)?;
 
     for p in COMPLETIONS {
         remove_file(Path::new(p), &mut removed);
@@ -109,99 +107,26 @@ fn remove_file(p: &Path, removed: &mut Vec<String>) {
     }
 }
 
-fn remove_empty_dir(p: &Path, removed: &mut Vec<String>, kept: &mut Vec<String>) {
-    if !p.exists() {
-        return;
+/// Every backend's files, not only the configured one's: after uninstall no
+/// config names a backend, so another backend's snapshot would stay forever.
+fn remove_snapshots(
+    base: &Path,
+    data: &[Leftover],
+    removed: &mut Vec<String>,
+    kept: &mut Vec<String>,
+) -> Result<()> {
+    for l in data {
+        removed.extend(remove::remove(l, "uninstall")?.removed);
     }
-    match fs::remove_dir(p) {
-        Ok(()) => removed.push(format!("{}/", p.display())),
-        Err(_) => kept.push(format!("{}/", p.display())),
-    }
-}
-
-fn remove_snapshots(c: &Config, removed: &mut Vec<String>, kept: &mut Vec<String>) {
-    let dir = SnapshotDir::new(&c.snapshot_dir);
-    match c.backend {
-        config::Backend::V2 => remove_v2_snapshots(&dir, removed, kept),
-        config::Backend::Coarse => remove_coarse_snapshots(&dir, removed, kept),
-        config::Backend::V1 => {
-            remove_v1_files(&dir, removed);
-            remove_empty_dir(dir.as_path(), removed, kept);
+    for b in backends::ALL.into_iter().filter(|b| b.subdir().is_some()) {
+        let dir = backends::dir(base, b);
+        // Never follow a replaced/symlinked backend directory during cleanup.
+        if backends::symlinked(base, b) {
+            kept.push(format!("{}/", dir.display()));
+        } else {
+            remove_empty_dir(&dir, removed, kept);
         }
     }
-}
-
-/// The coarse backend writes v1 snapshot files into a directory of its own.
-fn remove_coarse_snapshots(base: &SnapshotDir, removed: &mut Vec<String>, kept: &mut Vec<String>) {
-    let dir = SnapshotDir::new(base.path.join("coarse"));
-    // Never follow a replaced/symlinked backend directory during cleanup.
-    if dir.path.is_symlink() {
-        kept.push(format!("{}/", dir.path.display()));
-        return;
-    }
-    remove_v1_files(&dir, removed);
-    remove_empty_dir(dir.as_path(), removed, kept);
-    remove_empty_dir(base.as_path(), removed, kept);
-}
-
-fn remove_v1_files(dir: &SnapshotDir, removed: &mut Vec<String>) {
-    for f in [
-        dir.current(),
-        dir.prev(),
-        dir.prev_tmp(),
-        dir.state(),
-        dir.lock(),
-        dir.progress(),
-    ] {
-        remove_file(&f, removed);
-    }
-    if let Ok(rd) = fs::read_dir(dir.as_path()) {
-        for e in rd.flatten() {
-            let n = e.file_name().to_string_lossy().into_owned();
-            let ours = (n.starts_with("snapshot.") && n.ends_with(".tmp"))
-                || (n.starts_with("crash-") && n.ends_with(".log"));
-            if ours {
-                remove_file(&e.path(), removed);
-            }
-        }
-    }
-}
-
-fn remove_v2_snapshots(base: &SnapshotDir, removed: &mut Vec<String>, kept: &mut Vec<String>) {
-    let dir = SnapshotDir::new(base.path.join("v2"));
-    // Never follow a replaced/symlinked backend directory during cleanup.
-    if dir.path.is_symlink() {
-        kept.push(format!("{}/", dir.path.display()));
-        return;
-    }
-    for file in super::lifecycle::v2_files(&dir) {
-        remove_file(&file, removed);
-    }
-    if let Ok(entries) = fs::read_dir(dir.as_path()) {
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if known_v2_temporary(&name) {
-                remove_file(&entry.path(), removed);
-            }
-        }
-    }
-    remove_empty_dir(dir.as_path(), removed, kept);
-    remove_empty_dir(base.as_path(), removed, kept);
-}
-
-fn known_v2_temporary(name: &str) -> bool {
-    let crash = name
-        .strip_prefix("crash-")
-        .and_then(|s| s.strip_suffix(".log"))
-        .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()));
-    let stage = name
-        .strip_prefix("scan-")
-        .and_then(|s| s.strip_suffix(".stage.tmp"))
-        .is_some_and(|s| {
-            s.len() == 16
-                && s.bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        });
-    crash || stage
+    remove_empty_dir(base, removed, kept);
+    Ok(())
 }

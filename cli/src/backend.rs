@@ -19,6 +19,10 @@ pub fn select(value: Option<&str>) {
         });
     }
 }
+/// The backend `--backend` selected for this run, if any.
+pub fn selected() -> Option<Backend> {
+    OVERRIDE.get().copied()
+}
 pub fn load() -> Result<Loaded> {
     let mut loaded = config::load()?;
     if let Some(value) = OVERRIDE.get() {

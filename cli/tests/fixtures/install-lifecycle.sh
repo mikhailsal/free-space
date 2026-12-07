@@ -177,8 +177,11 @@ fi
 [ "$(grep -c '^systemctl ' "$scratch/tools.log" || true)" -eq "$systemctl_calls_before" ]
 rm "$scratch/snap"
 mv "$scratch/snap-real" "$scratch/snap"
-# Cleanup removes only the v2 manifest, preserving v1 and unknown files.
-printf preserve-v1 > "$scratch/snap/snapshot.db"
+# Cleanup removes every backend's snapshot files, the configured v2 and those a
+# v1 or coarse install left, preserving unknown files and symlink targets.
+printf own-v1 > "$scratch/snap/snapshot.db"
+mkdir -p "$scratch/snap/coarse"
+printf own-coarse > "$scratch/snap/coarse/snapshot.db"
 printf preserve-base > "$scratch/snap/unrelated.txt"
 printf preserve-v2 > "$scratch/snap/v2/unrelated.txt"
 printf preserve-crash > "$scratch/snap/v2/crash-unrelated.log"
@@ -192,7 +195,8 @@ python3 - "$scratch" <<'PY'
 import pathlib,json,sys
 p=pathlib.Path(sys.argv[1]); v=p/'snap/v2'
 assert (p/'outside').read_text()=='preserve-target'
-assert (p/'snap/snapshot.db').read_text()=='preserve-v1'
+assert not (p/'snap/snapshot.db').exists()
+assert not (p/'snap/coarse').exists()
 assert (p/'snap/unrelated.txt').read_text()=='preserve-base'
 assert (v/'unrelated.txt').read_text()=='preserve-v2'
 assert (v/'crash-unrelated.log').read_text()=='preserve-crash'
