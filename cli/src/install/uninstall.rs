@@ -3,12 +3,12 @@
 use std::fs;
 use std::path::Path;
 
-use freespace_core::Result;
 use freespace_core::config::{self, Config};
 use freespace_core::platform;
 use freespace_core::snapshot::backends::{self, Leftover};
 use freespace_core::snapshot::fsutil;
 use freespace_core::systemd::{self, BIN_TARGET, SERVICE, TIMER};
+use freespace_core::{Error, ErrorCode, Result};
 
 use super::{COMPLETIONS, InstallArgs, systemctl};
 use crate::prune::remove::{self, remove_empty_dir};
@@ -40,6 +40,9 @@ pub(super) fn uninstall(a: &InstallArgs) -> output::Result<()> {
         .iter()
         .map(|l| remove::hold(l, "uninstall"))
         .collect::<Result<Vec<_>>>()?;
+    // Snapshots go first: when one cannot be removed, the config and the
+    // binary stay, so rerunning this command can finish the job.
+    remove_snapshots(&c.snapshot_dir, &data, &mut removed, &mut kept)?;
     let unit_dir = systemd::unit_dir();
     for u in [TIMER, SERVICE] {
         remove_file(&unit_dir.join(u), &mut removed);
@@ -53,8 +56,6 @@ pub(super) fn uninstall(a: &InstallArgs) -> output::Result<()> {
     {
         remove_empty_dir(parent, &mut removed, &mut kept);
     }
-
-    remove_snapshots(&c.snapshot_dir, &data, &mut removed, &mut kept)?;
 
     for p in COMPLETIONS {
         remove_file(Path::new(p), &mut removed);
@@ -87,12 +88,10 @@ fn print_report(removed: &[String], kept: &[String], json: bool) -> output::Resu
         out.push_str(&format!("  removed  {}\n", output::escape(r)));
     }
     for k in kept {
-        let why = if k.ends_with('/') {
-            "not empty: holds files freespace did not write"
-        } else {
-            "could not remove it"
-        };
-        out.push_str(&format!("  kept     {} ({why})\n", output::escape(k)));
+        out.push_str(&format!(
+            "  kept     {} (not empty: holds files freespace did not write)\n",
+            output::escape(k)
+        ));
     }
     out.push_str(&format!(
         "The group {} stays (harmless): sudo groupdel {} removes it.\n",
@@ -117,10 +116,14 @@ fn remove_snapshots(
     removed: &mut Vec<String>,
     kept: &mut Vec<String>,
 ) -> Result<()> {
+    let mut failed = Vec::new();
     for l in data {
         let o = remove::remove(l, "uninstall")?;
         removed.extend(o.removed);
-        kept.extend(o.failed);
+        failed.extend(o.failed);
+    }
+    if !failed.is_empty() {
+        return Err(not_removed(removed.len(), &failed));
     }
     for b in backends::ALL.into_iter().filter(|b| b.subdir().is_some()) {
         let dir = backends::dir(base, b);
@@ -133,4 +136,21 @@ fn remove_snapshots(
     }
     remove_empty_dir(base, removed, kept);
     Ok(())
+}
+
+/// Uninstall stops before the config and the binary go: without them nothing
+/// would know where the files are or remove them later.
+fn not_removed(done: usize, failed: &[String]) -> Error {
+    Error::new(
+        ErrorCode::Generic,
+        format!(
+            "removed {done} snapshot files but could not remove {}: {}",
+            failed.len(),
+            failed.join(", ")
+        ),
+    )
+    .with_fix(
+        "make them removable (a read-only mount?), then rerun sudo freespace install-timer \
+         --uninstall; the config and the binary stay until then",
+    )
 }

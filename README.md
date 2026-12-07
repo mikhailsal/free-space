@@ -198,7 +198,7 @@ Roll back to any release, back to the first public one:
 curl -fsSL https://raw.githubusercontent.com/mikhailsal/free-space/master/install.sh | sh -s -- --version 0.1.0
 ```
 
-Uninstall removes the timer and unit, `/etc/freespace`, the snapshots of every backend, the completions, the skill and the binary (the `freespace` group stays):
+Uninstall removes the snapshots of every backend first, then the timer and unit, `/etc/freespace`, the completions, the skill and the binary (the `freespace` group stays). When a snapshot file cannot be removed (a read-only mount, say), it stops with an error that names the file and leaves the config and the binary, so the same command can finish later:
 
 <!-- no-run -->
 ```sh

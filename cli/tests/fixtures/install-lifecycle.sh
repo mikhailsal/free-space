@@ -177,6 +177,17 @@ fi
 [ "$(grep -c '^systemctl ' "$scratch/tools.log" || true)" -eq "$systemctl_calls_before" ]
 rm "$scratch/snap"
 mv "$scratch/snap-real" "$scratch/snap"
+# A snapshot file uninstall cannot remove (here a mount point) stops it before
+# the config and the binary go, so rerunning it can finish the job.
+printf own-v1 > "$scratch/snap/snapshot.db"
+printf busy > "$scratch/busy"
+mount --bind "$scratch/busy" "$scratch/snap/snapshot.db"
+if "$binary" install-timer --uninstall --user root --json > "$scratch/partial.json"; then
+  echo 'uninstall ignored a snapshot file it could not remove' >&2; exit 1
+fi
+grep -q 'could not remove 1: ' "$scratch/partial.json"
+[ -f "$scratch/config.toml" ] && [ -e /usr/local/bin/freespace ]
+umount "$scratch/snap/snapshot.db"
 # Cleanup removes every backend's snapshot files, the configured v2 and those a
 # v1 or coarse install left, preserving unknown files and symlink targets.
 printf own-v1 > "$scratch/snap/snapshot.db"
