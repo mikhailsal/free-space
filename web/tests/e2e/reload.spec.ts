@@ -64,6 +64,23 @@ test("Dismiss hides the notice until the next snapshot", async ({ page }) => {
   await expect(notice).toBeVisible();
 });
 
+test("Dismiss hides the incomplete scan warning only for the displayed snapshot", async ({ page }) => {
+  const api = await new MockApi().install(page);
+  await page.goto(url());
+  const warning = page.getByRole("alert").filter({ hasText: "Scan incomplete" });
+  await warning.getByRole("button", { name: "Show unreadable paths" }).click();
+  await warning.getByRole("button", { name: "Dismiss" }).click();
+  await expect(warning).toHaveCount(0);
+
+  api.snapshotId = "snap-2";
+  await focusPoll(page);
+  const load = page.getByRole("button", { name: "Load latest · r" });
+  await expect(load).toBeVisible();
+  await expect(warning).toHaveCount(0);
+  await load.click();
+  await expect(warning.getByRole("button", { name: "Show unreadable paths" })).toBeVisible();
+});
+
 test("a refresh that failed after the last good one raises the red notice (D5)", async ({ page }) => {
   const api = new MockApi(false);
   api.lastError = { ts: NOW, op: "refresh", message: "disk full" };

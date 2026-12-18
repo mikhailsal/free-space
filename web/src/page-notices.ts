@@ -66,8 +66,8 @@ export class PageNotices {
   }
 
   private incomplete(s: Status, scan: Action): Notice | null {
-    if (!s.incomplete) return null;
     const app = this.app;
+    if (!s.incomplete || app.dismissedIncomplete === s.snapshot_id) return null;
     const n = s.unknown_subtrees.length;
     const count = n >= 100 ? "100+" : String(n);
     return {
@@ -88,6 +88,11 @@ export class PageNotices {
         },
         scan,
       ],
+      dismiss: () => {
+        app.dismissedIncomplete = s.snapshot_id;
+        app.unreadableOpen = false;
+        this.render();
+      },
       extra: app.unreadableOpen
         ? h(
             "ul",
