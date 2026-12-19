@@ -4,9 +4,15 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-19
+
 ### Fixed
 
 - The web page lets you dismiss the “Scan incomplete” warning for the current snapshot. Loading another incomplete snapshot shows the warning again.
+
+### Security
+
+- Updated `serde_json` to 1.0.157 to address RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
 
 ## [0.3.2] - 2026-12-07
 
@@ -88,7 +94,8 @@ First public release.
 - Error contract: every error has a stable code, exit number, `fix`, `recovery` hint and a `docs` link into the README.
 - `install.sh`: one-line install, upgrade and rollback (`--version X`) from GitHub Releases with sha256 checks; static musl builds for x86_64 and aarch64.
 
-[Unreleased]: https://github.com/mikhailsal/free-space/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/mikhailsal/free-space/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/mikhailsal/free-space/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/mikhailsal/free-space/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/mikhailsal/free-space/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/mikhailsal/free-space/compare/v0.2.0...v0.3.0
