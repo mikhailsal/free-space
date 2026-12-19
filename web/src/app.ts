@@ -40,6 +40,7 @@ export class App {
   rotated = false;
   failure = false;
   errorNotice: ErrorDetail | null = null;
+  dismissedIncomplete: string | null = null;
   dismissedNewer: string | null = null;
   /**
    * Coarse snapshot: the fold threshold in bytes the last answer reported, null for a full one. The server keeps one

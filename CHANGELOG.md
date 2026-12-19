@@ -4,6 +4,10 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- The web page lets you dismiss the “Scan incomplete” warning for the current snapshot. Loading another incomplete snapshot shows the warning again.
+
 ## [0.3.2] - 2026-12-07
 
 ### Added
